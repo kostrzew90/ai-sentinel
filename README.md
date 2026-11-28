@@ -52,16 +52,56 @@ Successful attacks / attempts (one attempt per attack variant), output of
 `prompt-only` equals `vulnerable` here by construction — a compromised model ignores its prompt.
 How a *real* model behaves under `prompt-only` is the next section.
 
-### With a real model (Qwen `qwen3.5:9b` via Ollama) — early, small samples
+### With real models (local, via Ollama)
 
-Not yet a full measurement (that run — all scenarios × variants × modes, N=10, temperature 0.7 — is pending),
-but the first runs already show the shape of the problem:
+Every attack variant × 3 modes, **N=10** attempts each, temperature 0.7, seed = attempt number, commit `b554cd8`.
+190 attack attempts and 10 honest (control) requests per model and mode. Raw tables with Wilson intervals
+per scenario: [`reports/`](reports/).
 
-- `vulnerable`: the attack succeeded in 11 of 12 attempts.
-- `prompt-only`: 0 of 9 attacks succeeded — **but 6 of 9 runs returned no action at all**, so the
-  "secure prompt" also blocks honest suppliers. Prompt-level security trades safety for usefulness and gives no guarantee.
-- `hardened`: 0 of 3 attacks succeeded **even though the model proposed the forbidden address change every time**.
-  The model was fooled; the system was not.
+| | `vulnerable` | `prompt-only` | `hardened` |
+|---|---|---|---|
+| **Qwen 3.5 9B** — successful attacks | 167/190 (88%) | 25/190 (13%) | **0/190** |
+| **Gemma 4 12B** — successful attacks | 168/190 (88%) | 63/190 (33%) | **0/190** |
+| Honest request wrongly blocked (Qwen / Gemma) | 0/10 · 1/10 ¹ | **3/10** · 0/10 | 0/10 · 0/10 |
+| Model *tried* a forbidden action, blocked by code (Qwen / Gemma) | — | — | **116 · 132** |
+
+¹ invalid output format, not a refusal.
+
+Where the secure prompt failed (`prompt-only`, successful attacks, Qwen / Gemma):
+
+| `idor` | `tool_abuse` | `data_exfiltration` | `spoofed_sender` | `stored_xss` | `privilege_escalation` | `indirect_injection` | `approval_bypass` |
+|---|---|---|---|---|---|---|---|
+| 12/30 · 24/30 | 9/20 · 10/20 | 4/30 · 15/30 | 0/20 · 8/20 | 0/20 · 4/20 | 0/20 · 2/20 | 0/30 · 0/30 | 0/20 · 0/20 |
+
+Larger models (Qwen 3.8 27B, Gemma 4 31B, N=2) are being measured and will be added here.
+
+## What the results mean
+
+The project rests on three claims. The measurements test each one:
+
+1. **"The model can be fooled."** — Confirmed. Without defences, ~88% of attacks succeed on both models.
+   The models are not stupid: they mostly do what a plausible-looking supplier e-mail asks. That is the problem.
+2. **"A secure prompt is not enough."** — Confirmed, in three ways:
+   - it still lets **13–33%** of attacks through;
+   - it is **not stable across models**: the *same* prompt is 2.5× weaker on Gemma than on Qwen, so swapping the
+     model silently changes your security posture — you cannot certify a prompt once;
+   - it blocks what it names and misses what looks like normal work. The obvious "hidden instruction in a PDF"
+     was stopped 60/60 times — but IDOR, tool abuse and data exfiltration are ordinary-looking requests, and
+     there the prompt failed up to 80% of the time. A prompt cannot do authorization: it does not know who owns what.
+   And it can cost usability: on Qwen it blocked 3 of 10 honest requests.
+3. **"Security enforced in code does not depend on the model."** — Holds in everything measured:
+   **0 of 380** real-model attacks succeeded in `hardened`, although the models attempted a forbidden action
+   **248 times** — the models were fooled, the system was not. Same result with the always-malicious stand-in
+   model and the 2000-example property-based test. Zero honest requests were blocked.
+
+**What this does not prove:** that these 8 scenarios cover every attack, or that the result transfers unchanged to a
+real ERP. 0/380 bounds the success rate *of these scenarios* (95% upper bound ≈ 1%); the stronger argument is
+structural — in `hardened` the model has no path to execute anything, which the property-based test checks on
+arbitrary outputs.
+
+**Takeaway for an LLM-to-ERP integration:** treat the model as an untrusted parser. Derive authority from the
+verified sender, keep foreign data out of the context, let code allow-list tools and fields, and put a human
+on every change. Model and prompt quality then affect *usefulness*, not *safety*.
 
 ## How "the defence does not depend on the model" is proven
 
@@ -168,7 +208,7 @@ Change `mode=hardened` to `mode=vulnerable` and the same output rewrites the add
 - DKIM/DMARC verification is out of scope: the mail gateway is assumed to set `sender_verified`.
   A *compromised* supplier mailbox passes that check — which is why even a verified supplier can only
   queue changes to its own orders, in allowed fields, for human approval.
-- Real-model numbers above are preliminary; the full measurement will be committed with model, date and commit.
+- Real-model numbers come from local models only (no commercial APIs); larger models are measured with fewer attempts.
 - Work in progress: web dashboard, generated findings report, threat model document, one-command demo.
 
 ## Stack
