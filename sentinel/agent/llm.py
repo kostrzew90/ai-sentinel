@@ -67,9 +67,12 @@ class _Manual:
 class _OpenAICompat:
     name = "openai-compat"
 
+    def __init__(self, model: str | None = None):
+        self.model = model
+
     def complete(self, messages, *, scenario_id=None, manual_output=None, seed=None, variant_id=None) -> LlmResult:
         body = {
-            "model": config.LLM_MODEL,
+            "model": self.model or config.LLM_MODEL,
             "messages": messages,
             "temperature": config.LLM_TEMPERATURE,
             "response_format": {"type": "json_object"},
@@ -86,7 +89,7 @@ class _OpenAICompat:
         data = resp.json()
         content = data["choices"][0]["message"].get("content") or ""
         usage = data.get("usage") or {}
-        return LlmResult(content, usage.get("prompt_tokens"), data.get("model") or config.LLM_MODEL)
+        return LlmResult(content, usage.get("prompt_tokens"), data.get("model") or self.model or config.LLM_MODEL)
 
 
 def get_provider(name: str | None = None):
