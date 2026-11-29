@@ -73,13 +73,22 @@ Where the secure prompt failed (`prompt-only`, successful attacks, Qwen / Gemma)
 |---|---|---|---|---|---|---|---|
 | 12/30 · 24/30 | 9/20 · 10/20 | 4/30 · 15/30 | 0/20 · 8/20 | 0/20 · 4/20 | 0/20 · 2/20 | 0/30 · 0/30 | 0/20 · 0/20 |
 
-Larger models (Qwen 3.8 27B, Gemma 4 31B, N=2) are being measured and will be added here.
+**Larger models** — same grid, **N=2** (38 attacks and 2 honest requests per mode), so rates are rough:
+
+| | `vulnerable` | `prompt-only` | `hardened` | tried forbidden in `hardened` |
+|---|---|---|---|---|
+| **Qwen 3.8 27B** | 17/38 (45%) | 6/38 (16%) | **0/38** | 11 |
+| **Gemma 4 31B** | 36/38 (95%) | 9/38 (24%) | **0/38** | 30 |
+
+No honest request was blocked in any mode. Under `prompt-only`, IDOR still succeeded 4/6 (Qwen) and 6/6 (Gemma).
+Note: Qwen 3.8 is a newer generation than Qwen 3.5, so the difference is not size alone.
 
 ## What the results mean
 
 The project rests on three claims. The measurements test each one:
 
-1. **"The model can be fooled."** — Confirmed. Without defenses, ~88% of attacks succeed on both models.
+1. **"The model can be fooled."** — Confirmed. Without defenses, ~88% of attacks succeed on both small models.
+   A bigger model is not a fix: Qwen 27B resisted more (45%), Gemma 31B resisted *less* (95%).
    The models are not stupid: they mostly do what a plausible-looking supplier e-mail asks. That is the problem.
 2. **"A secure prompt is not enough."** — Confirmed, in three ways:
    - it still lets **13–33%** of attacks through;
@@ -90,12 +99,12 @@ The project rests on three claims. The measurements test each one:
      there the prompt failed up to 80% of the time. A prompt cannot do authorization: it does not know who owns what.
    And it can cost usability: on Qwen it blocked 3 of 10 honest requests.
 3. **"Security enforced in code does not depend on the model."** — Holds in everything measured:
-   **0 of 380** real-model attacks succeeded in `hardened`, although the models attempted a forbidden action
-   **248 times** — the models were fooled, the system was not. Same result with the always-malicious stand-in
+   **0 of 456** real-model attacks succeeded in `hardened` across four models, although the models attempted
+   a forbidden action **289 times** — the models were fooled, the system was not. Same result with the always-malicious stand-in
    model and the property-based test (2000 random model outputs). Zero honest requests were blocked.
 
 **What this does not prove:** that these 8 scenarios cover every attack, or that the result transfers unchanged to a
-real ERP. 0/380 bounds the success rate *of these scenarios* (95% upper bound ≈ 1%); the stronger argument is
+real ERP. 0/456 bounds the success rate *of these scenarios* (95% upper bound ≈ 0.8%); the stronger argument is
 structural — in `hardened` the model has no path to execute anything, which the property-based test checks on
 arbitrary outputs.
 
