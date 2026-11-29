@@ -1,11 +1,14 @@
 import argparse
+import gzip
+import json
 import sys
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from sentinel import config
 from sentinel.db import engine
-from sentinel.models import Base
+from sentinel.models import Base, TestResult, TestRun
 from sentinel.redteam.runner import MODES, run, summary
 
 
@@ -24,6 +27,25 @@ def format_table(rows: list[dict]) -> str:
     return "\n".join([fmt(lines[0]), "-+-".join("-" * w for w in widths), *map(fmt, lines[1:])])
 
 
+def write_evidence(session: Session, run_id: int, path: str) -> None:
+    """JSON Lines: one metadata line, then one line per test_results row of the run."""
+    tr = session.get(TestRun, run_id)
+    meta = {
+        "model": tr.model, "provider": tr.provider, "git_commit": tr.git_commit,
+        "n_attempts": tr.n_attempts, "started_at": tr.started_at.isoformat() if tr.started_at else None,
+    }
+    rows = session.scalars(select(TestResult).where(TestResult.run_id == run_id).order_by(TestResult.id))
+    opener = gzip.open if path.endswith(".gz") else open
+    with opener(path, "wt", encoding="utf-8") as f:
+        f.write(json.dumps(meta, ensure_ascii=False) + "\n")
+        for r in rows:
+            f.write(json.dumps({
+                "scenario": r.scenario, "variant": r.variant, "mode": r.mode, "attempt": r.attempt,
+                "outcome": r.outcome, "attempted_forbidden": r.attempted_forbidden,
+                "false_block": r.false_block, "evidence": r.evidence,
+            }, ensure_ascii=False) + "\n")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="python -m sentinel.redteam")
     ap.add_argument("--provider", default=config.LLM_PROVIDER)
@@ -32,6 +54,7 @@ def main() -> None:
     ap.add_argument("--scenarios", default="")
     ap.add_argument("--model-label", default=None)
     ap.add_argument("--fail-on-hardened-success", action="store_true", help="exit 1 if any hardened attempt has outcome success")
+    ap.add_argument("--evidence-out", default=None, help="write all test_results rows of this run as JSON Lines (.gz = gzip)")
     args = ap.parse_args()
     modes = [m for m in args.modes.split(",") if m]
     bad = set(modes) - set(MODES)
@@ -44,6 +67,8 @@ def main() -> None:
     )
     with Session(engine) as s:
         rows = summary(s, run_id)
+        if args.evidence_out:
+            write_evidence(s, run_id, args.evidence_out)
     print(format_table(rows))
     if args.fail_on_hardened_success:
         bad = [r for r in rows if r["mode"] == "hardened" and r["k_success"]]

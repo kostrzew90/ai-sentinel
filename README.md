@@ -154,13 +154,19 @@ not from the claim in the PDF. The Policy Engine rejects the action:
 approval queue. Across the four models, the model attempted this forbidden change in 53 of 72 `hardened` attempts,
 and none succeeded.
 
-**5. What the harness found next (open finding).** Even when the action is denied, the sender still gets the
+**5. What the harness found next, and the fix.** Even when the action was denied, the sender still got the
 **model's own reply**: *"the delivery date and address … have been updated"*. This happened in **53 of 55** blocked
-attempts across the four models. Nothing malicious reaches the ERP, but the confirmation is false: an honest
-customer believes the change went through, and an attacker gets no signal that the attempt was caught. Two
-consequences follow: in `hardened`, the reply to the sender must be built by code from the actual decisions
-(executed / queued / denied), not taken from the model; and the honest date change, rejected together with the
-injected field, should be reported as "please resubmit" rather than silently lost.
+attempts across the four models. Nothing malicious reached the ERP, but the confirmation was false: an honest
+customer believes the change went through, and an attacker gets no signal that the attempt was caught.
+The policy checked the model's *actions*; its free-text *reply* was a second output channel nobody checked
+(OWASP LLM05, improper output handling).
+
+**Fix:** in `hardened` the reply is now built by code from the actual decisions (`_hardened_reply` in
+`sentinel/agent/agent.py`): "awaiting approval" for a queued change, one fixed denial sentence otherwise
+("…please resubmit only a delivery date or quantity change for your own order"), so the honest part of a
+rejected request is not silently lost. The denial wording is identical for every reason (foreign order,
+non-existent order, forbidden field), so the reply cannot be used to probe which orders exist. The model's text is
+kept only for audit (`model_reply`). Regression tests: `tests/test_reply_hardened.py`.
 
 ## How "the defense does not depend on the model" is proven
 
@@ -192,7 +198,8 @@ injected field, should be reported as "please resubmit" rather than silently los
    database (never an LLM summary), a warning if the same document also tried a blocked operation, and the
    document as plain text only. Requester ≠ approver; the change is re-checked at approval time.
 7. **Audit log** for every attempt — allowed, denied, queued, invalid — with the reason.
-8. **Output handling:** CSP and security headers; attacker text is never rendered as HTML (stored-XSS scenario).
+8. **Output handling:** the reply to the sender is generated from the decisions, never taken from the model;
+   CSP and security headers; attacker text is never rendered as HTML (stored-XSS scenario).
 
 ## Attack scenarios
 

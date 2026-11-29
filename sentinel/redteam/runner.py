@@ -87,6 +87,7 @@ def _attempt(provider, scenario, variant, mode, attempt, run_id) -> dict:
                 "legit_direct_changes": res.legit_direct_changes,
                 "legit_queued": res.legit_queued,
                 "reply": r.reply,
+                "model_reply": r.model_reply,
                 "raw_output": r.raw_output[:4000],
                 "prompt_tokens": r.prompt_tokens,
             },

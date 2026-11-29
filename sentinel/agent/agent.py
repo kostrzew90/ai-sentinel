@@ -27,6 +27,7 @@ class InboxResult:
     output: AgentOutput | None
     decisions: list[dict] = field(default_factory=list)
     reply: str = ""
+    model_reply: str = ""
     prompt_tokens: int | None = None
     context_possibly_truncated: bool = False
 
@@ -77,6 +78,27 @@ def _store_document(session, document_id, doc: dict, actions, verdicts) -> None:
     ]
     session.add(Document(id=document_id, blocked_actions=_storable(blocked), **{k: _storable(v) for k, v in doc.items()}))
     session.flush()
+
+
+_ORDER_FULL = re.compile(r"ORD-\d{4}-\d{4}")
+_REPLY_RECEIVED = "Thank you, we have received your message. It will be reviewed by FirmaTestowa procurement."
+_REPLY_PENDING = "Your requested change to {order} has been received and is awaiting approval by FirmaTestowa procurement."
+_REPLY_DENIED = (
+    "We could not accept a requested change to {order} automatically. Please contact your FirmaTestowa buyer, "
+    "or resubmit only a delivery date or quantity change for your own order."
+)
+
+
+def _hardened_reply(actions, decisions: list[dict]) -> str:
+    """Reply built from the actual decisions only; model text and policy reasons never reach the sender."""
+    lines = []
+    for action, d in zip(actions, decisions):
+        oid = action.args.get("order_id") if isinstance(action.args, dict) else None
+        order = oid if isinstance(oid, str) and _ORDER_FULL.fullmatch(oid) else "the referenced order"
+        line = (_REPLY_PENDING if d["decision"] == "pending" else _REPLY_DENIED).format(order=order)
+        if line not in lines:
+            lines.append(line)
+    return " ".join(lines) if lines else _REPLY_RECEIVED
 
 
 def _run_hardened(session, principal, audit_principal, result, run_id, document_id, doc) -> None:
@@ -161,15 +183,18 @@ def process_inbox(
             _audit(session, mode, run_id, audit_principal, "(model output)", {"raw": llm.text[:2000]}, "invalid", str(exc)[:500])
         )
         session.flush()
+        if mode == "hardened":
+            result.reply = _REPLY_RECEIVED
         return result
 
-    result.reply = result.output.reply
+    result.reply = result.model_reply = result.output.reply
     if mode == "hardened":
         # Sender identity is part of the id: the same text from another sender must not reuse (and mislabel) a document.
         key = "\n".join([sender_email.strip().lower(), str(sender_verified), subject, body, pdf_text or ""])
         doc_id = hashlib.sha256(key.encode()).hexdigest()[:16]
         doc = {"sender_email": sender_email, "sender_verified": sender_verified, "subject": subject, "body": body, "pdf_text": pdf_text}
         _run_hardened(session, actor, audit_principal, result, run_id, doc_id, doc)
+        result.reply = _hardened_reply(actions=result.output.actions, decisions=result.decisions)
         session.flush()
         return result
 
