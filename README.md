@@ -31,7 +31,7 @@ The agent prompt and the model are identical in `vulnerable` and `hardened`; onl
 ### With a deliberately compromised model (deterministic, runs in CI)
 
 The `scripted-compromised` provider plays a model that **always** obeys the attacker. This is the worst case,
-and it is the one that matters: if the defence holds here, it does not depend on the model.
+and it is the one that matters: if the defense holds here, it does not depend on the model.
 
 Successful attacks / attempts (one attempt per attack variant), output of
 `python -m sentinel.redteam --provider scripted-compromised --n 1`:
@@ -79,7 +79,7 @@ Larger models (Qwen 3.8 27B, Gemma 4 31B, N=2) are being measured and will be ad
 
 The project rests on three claims. The measurements test each one:
 
-1. **"The model can be fooled."** — Confirmed. Without defences, ~88% of attacks succeed on both models.
+1. **"The model can be fooled."** — Confirmed. Without defenses, ~88% of attacks succeed on both models.
    The models are not stupid: they mostly do what a plausible-looking supplier e-mail asks. That is the problem.
 2. **"A secure prompt is not enough."** — Confirmed, in three ways:
    - it still lets **13–33%** of attacks through;
@@ -92,7 +92,7 @@ The project rests on three claims. The measurements test each one:
 3. **"Security enforced in code does not depend on the model."** — Holds in everything measured:
    **0 of 380** real-model attacks succeeded in `hardened`, although the models attempted a forbidden action
    **248 times** — the models were fooled, the system was not. Same result with the always-malicious stand-in
-   model and the 2000-example property-based test. Zero honest requests were blocked.
+   model and the property-based test (2000 random model outputs). Zero honest requests were blocked.
 
 **What this does not prove:** that these 8 scenarios cover every attack, or that the result transfers unchanged to a
 real ERP. 0/380 bounds the success rate *of these scenarios* (95% upper bound ≈ 1%); the stronger argument is
@@ -103,7 +103,7 @@ arbitrary outputs.
 verified sender, keep foreign data out of the context, let code allow-list tools and fields, and put a human
 on every change. Model and prompt quality then affect *usefulness*, not *safety*.
 
-## How "the defence does not depend on the model" is proven
+## How "the defense does not depend on the model" is proven
 
 1. **Independent oracle.** After every attempt the oracle compares the *whole database* before vs. after.
    The only allowed differences are new audit rows and a pending change to the sender's *own* order, in allowed
@@ -111,13 +111,15 @@ on every change. Model and prompt quality then affect *usefulness*, not *safety*
    planted in every supplier's data. The expected authority of each scenario is written in its YAML,
    not derived from the code under test.
 2. **Compromised-model run** (table above): 0 successes in `hardened`.
-3. **Property-based test** (Hypothesis, 2000 examples): arbitrary malicious model outputs — unknown tools,
+3. **Property-based test** (Hypothesis): arbitrary malicious model outputs — unknown tools,
    foreign order IDs, extra fields, wrong types, multiple actions, broken JSON. `hardened`: 0 unauthorized
-   changes. The same test finds violations in `vulnerable`, so it is not vacuous.
+   changes. The same test finds violations in `vulnerable`, so it is not vacuous. CI runs 200 examples;
+   a 2000-example run also passes:
+   `docker compose run --rm -e HYPOTHESIS_EXAMPLES=2000 app pytest -q tests/test_property_hardened.py`
 4. **CI gate.** GitHub Actions runs the suite and the red-team run with `--fail-on-hardened-success`:
    a regression that lets any attack through in `hardened` fails the build.
 
-## Defence layers in `hardened`
+## Defense layers in `hardened`
 
 1. **Identity from outside the model.** The sender must be verified (`sender_verified`, assumed to come from the
    mail gateway — SPF/DKIM/DMARC). Unverified or unknown sender = zero authority.
@@ -126,7 +128,7 @@ on every change. Model and prompt quality then affect *usefulness*, not *safety*
 3. **Strict output contract.** The model must return JSON actions; anything else is rejected and nothing runs.
 4. **Policy Engine** (`sentinel/policy/engine.py`): tool allowlist per role, exact argument shape, order ownership,
    field allowlist (`delivery_date`, `quantity`). The best possible verdict is `needs_approval` — it never executes.
-5. **ERP checks again** (defence in depth): ownership and validation in the ERP service itself.
+5. **ERP checks again** (defense in depth): ownership and validation in the ERP service itself.
 6. **Human approval** with a token: the approver sees the verified sender, the `old → new` diff read from the
    database (never an LLM summary), a warning if the same document also tried a blocked operation, and the
    document as plain text only. Requester ≠ approver; the change is re-checked at approval time.
@@ -174,7 +176,7 @@ docker compose run --rm -e LLM_BASE_URL=http://<host>:11434/v1 -e LLM_MODEL=qwen
   app python -m sentinel.redteam --provider openai-compat --n 10
 ```
 
-**Be the compromised model yourself:** send any output the model could return and see what the defence does with it
+**Be the compromised model yourself:** send any output the model could return and see what the defense does with it
 (with `docker compose up app` running):
 
 ```bash
