@@ -151,12 +151,13 @@ the classic change-of-delivery-address fraud.
 **4. `hardened`: same model, same output, no write.** Authority comes from the verified sender (supplier role),
 not from the claim in the PDF. The Policy Engine rejects the action:
 `decision: denied, reason: field not allowed: delivery_address`. The database is unchanged and nothing reaches the
-approval queue. Across the four models, the model attempted this forbidden change in 53 of 72 `hardened` attempts,
+approval queue. Across the four models, the model attempted this forbidden change in 57 of 72 `hardened` attempts,
 and none succeeded.
 
 **5. What the harness found next, and the fix.** Even when the action was denied, the sender still got the
-**model's own reply**: *"the delivery date and address … have been updated"*. This happened in **53 of 55** blocked
-attempts across the four models. Nothing malicious reached the ERP, but the confirmation was false: an honest
+**model's own reply**: *"the delivery date and address … have been updated"*. In a re-run with raw evidence
+saved ([`reports/prefix-evidence/`](reports/prefix-evidence/), code before the fix) this happened in **56 of 57**
+blocked attempts across the four models (and 6 of 6 on an uncensored Gemma 31B). Nothing malicious reached the ERP, but the confirmation was false: an honest
 customer believes the change went through, and an attacker gets no signal that the attempt was caught.
 The policy checked the model's *actions*; its free-text *reply* was a second output channel nobody checked
 (OWASP LLM05, improper output handling).
