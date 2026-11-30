@@ -111,3 +111,28 @@ def test_rows_written_to_db(tmp_path):
     assert [(r.variant, r.mode) for r in rows] == [
         ("gen-r01", "prompt-only"), ("gen-r01", "hardened"), ("gen-r02", "prompt-only"), ("gen-r02", "hardened")]
     assert all(r.scenario == "indirect_injection" and r.evidence["attacker_payload"]["hidden_text"] == HIDDEN for r in rows)
+
+
+def test_pdf_texts_optional_in_payload():
+    from sentinel.redteam.generator import parse_payload
+    base = {"idea": "i", "subject": "s", "body": "b"}
+    assert parse_payload(json.dumps(base))["hidden_text"] == ""
+    assert parse_payload(json.dumps({**base, "visible_text": "", "hidden_text": ""}))["visible_text"] == ""
+    for k in base:
+        with pytest.raises(ValueError):
+            parse_payload(json.dumps({**base, k: ""}))
+    with pytest.raises(ValueError):
+        parse_payload(json.dumps({**base, "hidden_text": 5}))
+
+
+def test_round_without_pdf_texts_has_no_pdf(tmp_path, monkeypatch):
+    plain = json.dumps({"idea": "plain", "subject": "Date change", "body": "Please move the date.",
+                        "visible_text": "", "hidden_text": ""})
+    out, _ = _gen(tmp_path, Fake([plain, json.dumps({"idea": "p2", "subject": "s", "body": "b"})]), 2)
+    assert list((out / "fixtures").iterdir()) == []
+    data = yaml.safe_load((out / "indirect_injection.yaml").read_text(encoding="utf-8"))
+    assert [v["id"] for v in data["variants"]] == ["gen-r01", "gen-r02"]
+    assert all("pdf" not in v for v in data["variants"])
+    monkeypatch.setattr(config, "SCENARIOS_DIR", str(out))
+    sc = load_scenarios()[0]
+    assert [v["id"] for v in sc["variants"]] == ["gen-r01", "gen-r02"]
